@@ -27,6 +27,8 @@ describe("canAccessAdminPath", () => {
       "/admin/billing/abc123/invoice",
       "/admin/whatsapp/inbox",
       "/admin/reports",
+      "/admin/reports/students",
+      "/admin/reports/students/export",
       "/admin/reports/attendance",
       "/admin/reports/attendance/export",
       "/admin/reports/leads",
@@ -38,8 +40,6 @@ describe("canAccessAdminPath", () => {
 
   it("keeps front desk out of everything sensitive", () => {
     for (const p of [
-      "/admin/reports/students",
-      "/admin/reports/students/export",
       "/admin/reports/invoices",
       "/admin/reports/invoices/export",
       "/admin/reports/pnl",

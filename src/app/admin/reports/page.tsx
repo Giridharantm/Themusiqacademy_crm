@@ -12,7 +12,7 @@ const reports = [
 ];
 
 export default async function ReportsPage() {
-  // Front desk sees only the reports it may open (Attendance and Leads).
+  // Front desk sees only the reports it may open (Students, Leads, Attendance).
   const role = (await currentUser())?.role;
   const shown = reports.filter((r) => canAccessAdminPath(role, r.href));
   return (

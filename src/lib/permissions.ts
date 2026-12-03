@@ -1,8 +1,8 @@
 // Who may open which admin pages. Admin sees everything; front desk gets the
 // day-to-day desk work (leads, students, attendance, batches to look at,
 // billing and the WhatsApp inbox) and nothing business-sensitive: only the
-// Attendance and Leads reports (not the students list, invoices & tax or profit
-// & loss), no revenue or GST, no teachers, courses or staff, no class-reminder
+// Students, Attendance and Leads reports (not invoices & tax or profit &
+// loss), no revenue or GST, no teachers, courses or staff, no class-reminder
 // controls or notices. Pure and import-free so the middleware can use it too — and the
 // actions check the same role on the server, so a hidden link is never the
 // only protection.
@@ -14,12 +14,12 @@ export const STAFF_ROLES = ["ADMIN", "FRONT_DESK"] as const;
 
 // The only reports front desk may open (with their CSV downloads). The reports
 // index itself is allowed too, as an exact match, and lists just these.
-export const FRONT_DESK_REPORTS = ["/admin/reports/attendance", "/admin/reports/leads"];
+export const FRONT_DESK_REPORTS = ["/admin/reports/students", "/admin/reports/attendance", "/admin/reports/leads"];
 
 const FRONT_DESK_AREAS = ["/admin/leads", "/admin/students", "/admin/attendance", "/admin/teacher-attendance", "/admin/schedule", "/admin/changes", "/admin/expenses", "/admin/batches", "/admin/billing", "/admin/whatsapp/inbox"];
 
-// Download links for whole-student lists would hand the full contact book to
-// anyone with a login, so they stay with the admin.
+// The download on the Students screen stays with the admin. Front desk gets the
+// full contact list only through the Students report (allowed above).
 const FRONT_DESK_BLOCKED = ["/admin/students/export"];
 
 const under = (path: string, area: string) => path === area || path.startsWith(area + "/");
