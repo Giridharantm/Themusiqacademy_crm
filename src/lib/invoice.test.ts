@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { amountInWords, courseInDescription, invoiceDate, itemEnrolment, money, planForAmount, validityLabel } from "./invoice";
-import { PLAN_DAYS, PLAN_INVOICE_AMOUNTS } from "./subscription";
+import { amountInWords, courseInDescription, invoiceDate, itemEnrolment, money, planForAmount } from "./invoice";
+import { PLAN_INVOICE_AMOUNTS } from "./subscription";
 
 describe("planForAmount", () => {
   it("recognises every price on the price list", () => {
@@ -13,16 +13,6 @@ describe("planForAmount", () => {
   it("has no plan for any other amount", () => {
     expect(planForAmount(5000)).toBeNull();
     expect(planForAmount(0)).toBeNull();
-  });
-});
-
-describe("validityLabel", () => {
-  it("says months for whole 30-day months and days otherwise", () => {
-    expect(validityLabel(PLAN_DAYS.THREE_MONTHS)).toBe("4 months");
-    expect(validityLabel(PLAN_DAYS.SIX_MONTHS)).toBe("8 months");
-    expect(validityLabel(PLAN_DAYS.ONE_YEAR)).toBe("16 months");
-    expect(validityLabel(PLAN_DAYS.ONE_MONTH)).toBe("40 days");
-    expect(validityLabel(30)).toBe("1 month");
   });
 });
 
@@ -46,32 +36,31 @@ describe("courseInDescription", () => {
 describe("itemEnrolment", () => {
   const courses = ["Guitar"];
 
-  it("describes a plan-priced item with its instrument, classes and validity", () => {
+  it("describes a plan-priced item with its instrument, plan and classes", () => {
     expect(itemEnrolment({ description: "Guitar fee", amount: PLAN_INVOICE_AMOUNTS.THREE_MONTHS }, courses)).toEqual({
       instrument: "Guitar",
-      planLabel: "3 Months enrolment",
+      planLabel: "3 Months",
       classesLabel: "24 classes",
-      validity: "4 months",
     });
   });
 
   it("does not repeat the class count when the description already has it", () => {
     const e = itemEnrolment({ description: "Guitar - 24 classes + 4 bonus", amount: PLAN_INVOICE_AMOUNTS.THREE_MONTHS }, courses);
     expect(e.classesLabel).toBeNull();
-    expect(e.planLabel).toBe("3 Months enrolment");
+    expect(e.planLabel).toBe("3 Months");
   });
 
-  it("uses the plan and dates stored on the line, whatever the amount (a year paid at once, split over two instruments)", () => {
+  it("uses the plan stored on the line, whatever the amount (a year paid at once, split over two instruments)", () => {
     const e = itemEnrolment(
-      { description: "Guitar - 48 classes", amount: 20160, plan: "SIX_MONTHS", periodStart: new Date("2026-11-01"), periodEnd: new Date("2027-06-28") },
+      { description: "Guitar - 48 classes", amount: 20160, plan: "SIX_MONTHS" },
       courses
     );
-    expect(e).toMatchObject({ instrument: "Guitar", planLabel: "6 Months enrolment", validity: "8 months", classesLabel: null });
+    expect(e).toMatchObject({ instrument: "Guitar", planLabel: "6 Months", classesLabel: null });
   });
 
-  it("works out a custom package's validity from its dates", () => {
-    const e = itemEnrolment({ description: "Guitar - 10 classes", amount: 7500, plan: "CUSTOM", periodStart: new Date("2026-11-01"), periodEnd: new Date("2026-12-31") }, courses);
-    expect(e).toMatchObject({ planLabel: "Custom enrolment", classesLabel: null, validity: "2 months" });
+  it("names a custom package without a class count", () => {
+    const e = itemEnrolment({ description: "Guitar - 10 classes", amount: 7500, plan: "CUSTOM" }, courses);
+    expect(e).toMatchObject({ planLabel: "Custom", classesLabel: null });
   });
 
   it("leaves plan details out for an amount that is not on the price list", () => {
@@ -79,7 +68,6 @@ describe("itemEnrolment", () => {
       instrument: "Guitar",
       planLabel: null,
       classesLabel: null,
-      validity: null,
     });
   });
 });

@@ -6,10 +6,10 @@ import { PLAN_INVOICE_AMOUNTS, PLAN_LABELS, PLAN_CLASSES } from "@/lib/subscript
 import { PACKAGE_PLANS, type PackagePlan } from "@/lib/invoice-payment";
 
 // The fields of the "Record a payment" form: what the money is for
-// (instrument, package, start date, discount), what was received and how, with
-// the transaction id. The fee after discount follows the package and discount,
+// (instrument, package, discount), what was received, when and how, with the
+// transaction id. The fee after discount follows the package and discount,
 // and the amount received starts at that fee — lower it for a part payment.
-export function PaymentFormFields({ courses, defaultStart }: { courses: { id: string; name: string }[]; defaultStart: string }) {
+export function PaymentFormFields({ courses, today }: { courses: { id: string; name: string }[]; today: string }) {
   const [plan, setPlan] = useState<PackagePlan>("THREE_MONTHS");
   const [discount, setDiscount] = useState("");
   const [received, setReceived] = useState<string | null>(null);
@@ -46,7 +46,7 @@ export function PaymentFormFields({ courses, defaultStart }: { courses: { id: st
           </option>
         ))}
       </Select>
-      <Input label="Start date" name="startDate" type="date" required defaultValue={defaultStart} />
+      <Input label="Payment date" name="paidDate" type="date" required defaultValue={today} max={today} />
       <Input
         label="Discount (Rs.)"
         name="discount"

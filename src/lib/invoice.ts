@@ -1,4 +1,4 @@
-import { PLAN_CLASSES, PLAN_DAYS, PLAN_INVOICE_AMOUNTS, PLAN_LABELS, type SubscriptionPlan } from "@/lib/subscription";
+import { PLAN_CLASSES, PLAN_INVOICE_AMOUNTS, PLAN_LABELS, type SubscriptionPlan } from "@/lib/subscription";
 
 // Who the invoice is from — printed at the top of every invoice.
 export const COMPANY = {
@@ -23,16 +23,6 @@ export function planForAmount(amount: number): InvoicePlan | null {
   return found ?? null;
 }
 
-// How long a plan stays valid, in words: whole 30-day months read as months
-// (120 days = "4 months"), anything else stays in days (40 days).
-export function validityLabel(days: number): string {
-  if (days > 0 && days % 30 === 0) {
-    const months = days / 30;
-    return `${months} month${months === 1 ? "" : "s"}`;
-  }
-  return `${days} days`;
-}
-
 // The instrument a line item is for: the longest course name that appears in
 // its description ("Piano - Beginner - 24 classes" -> "Piano").
 export function courseInDescription(description: string, courseNames: string[]): string | null {
@@ -44,31 +34,26 @@ export function courseInDescription(description: string, courseNames: string[]):
 
 export type ItemEnrolment = {
   instrument: string | null;
-  planLabel: string | null; // "3 Months enrolment"
+  planLabel: string | null; // "3 Months"
   classesLabel: string | null; // "24 classes" — left out when the description already says it
-  validity: string | null; // "4 months"
 };
 
 export type EnrolmentItem = {
   description: string;
   amount: number;
   plan?: SubscriptionPlan | null;
-  periodStart?: Date | null;
-  periodEnd?: Date | null;
 };
 
-// What a line of the invoice bills. A line raised from a subscription says
-// which plan and dates it was (copied at invoicing time); an older line has
-// only free text and an amount, from which the plan is worked out.
+// What a line of the invoice bills. A line raised from a payment says which
+// plan it was (copied at invoicing time); an older line has only free text and
+// an amount, from which the plan is worked out.
 export function itemEnrolment(item: EnrolmentItem, courseNames: string[]): ItemEnrolment {
   const plan = item.plan ?? planForAmount(item.amount);
   const standard = plan && plan !== "CUSTOM" ? plan : null;
-  const customDays = item.periodStart && item.periodEnd ? Math.round((item.periodEnd.getTime() - item.periodStart.getTime()) / 86_400_000) : 0;
   return {
     instrument: courseInDescription(item.description, courseNames),
-    planLabel: plan ? `${PLAN_LABELS[plan]} enrolment` : null,
+    planLabel: plan ? PLAN_LABELS[plan] : null,
     classesLabel: standard && !/class/i.test(item.description) ? `${PLAN_CLASSES[standard]} classes` : null,
-    validity: standard ? validityLabel(PLAN_DAYS[standard]) : customDays > 0 ? validityLabel(customDays) : null,
   };
 }
 

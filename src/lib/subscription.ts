@@ -4,7 +4,7 @@ export const PLAN_LABELS: Record<SubscriptionPlan, string> = {
   ONE_MONTH: "1 Month",
   THREE_MONTHS: "3 Months",
   SIX_MONTHS: "6 Months",
-  ONE_YEAR: "1 Year",
+  ONE_YEAR: "12 Months",
   CUSTOM: "Custom",
 };
 

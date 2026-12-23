@@ -402,7 +402,8 @@ model InvoiceItem {
   description String
   amount      Float
   // Set when the line bills a package paid for through the student's
-  // payments: what it was and its validity, frozen at invoicing time.
+  // payments, frozen at invoicing time. The period dates are no longer
+  // filled in or shown (Dec 2026); kept for older rows.
   plan        SubscriptionPlan?
   periodStart DateTime?
   periodEnd   DateTime?
@@ -420,14 +421,14 @@ model Payment {
   note      String?
 
   // Set on payments recorded from a student's page, which say what the money
-  // is for (instrument, package, start date, discount given) and carry the
+  // is for (instrument, package, discount given) and carry the
   // transaction id; the invoice is raised against them afterwards.
   studentId String?
   student   Student?          @relation(fields: [studentId], references: [id], onDelete: Cascade)
   courseId  String?
   course    Course?           @relation(fields: [courseId], references: [id], onDelete: SetNull)
   plan      SubscriptionPlan?
-  startDate DateTime?
+  startDate DateTime? // no longer asked for (Dec 2026); kept for older rows
   discount  Float             @default(0)
   reference String?
 

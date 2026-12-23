@@ -28,7 +28,7 @@ import {
 } from "@/lib/actions/subscription-actions";
 import { markAttendanceOnDateAsAdmin, removeAttendanceOnDateAsAdmin } from "@/lib/actions/attendance-actions";
 import { setPhoneConsent, setStudentRemindersOff } from "@/lib/actions/whatsapp-actions";
-import { recipientPhones } from "@/lib/whatsapp-notices";
+import { istDateString, recipientPhones } from "@/lib/whatsapp-notices";
 import { Card, CardBody, CardHeader, PageHeader, Badge, Input, Select, Textarea, Button, EmptyState } from "@/components/ui";
 import { SubscriptionProgress } from "@/components/subscription-progress";
 import { SubscriptionFormFields } from "@/components/subscription-form-fields";
@@ -427,7 +427,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
               <details key={student.payments.length}>
                 <summary className="text-sm text-indigo-600 hover:underline cursor-pointer list-none font-medium">+ Record a payment</summary>
                 <form action={recordStudentPayment.bind(null, student.id)} className="mt-3 max-w-md">
-                  <PaymentFormFields courses={courses} defaultStart={format(new Date(), "yyyy-MM-dd")} />
+                  <PaymentFormFields courses={courses} today={istDateString(new Date())} />
                   <SubmitButton className="w-full mt-3" pendingText="Saving…">
                     Save payment
                   </SubmitButton>
@@ -454,7 +454,6 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
                           <p className="text-xs text-muted">
                             {format(p.paidDate, "d MMM yyyy")} · {p.method.replace("_", " ")}
                             {p.reference ? ` · ${p.reference}` : ""}
-                            {p.startDate ? ` · from ${format(p.startDate, "d MMM yyyy")}` : ""}
                             {p.discount > 0 ? ` · discount Rs. ${p.discount.toLocaleString("en-IN")}` : ""}
                           </p>
                           {p.note && <p className="text-xs text-muted">{p.note}</p>}
@@ -474,6 +473,7 @@ export default async function StudentDetailPage({ params }: { params: Promise<{ 
                   <CardBody className="border-t border-line space-y-3">
                     <p className="text-sm font-medium text-ink">Raise invoice against payment</p>
                     <p className="text-xs text-muted">Tick the payments the invoice covers — together they make one invoice with a line for each.</p>
+                    <Input label="Invoice date" name="issueDate" type="date" required defaultValue={istDateString(new Date())} max={istDateString(new Date())} />
                     <Input label="Printed on the invoice (optional)" name="invoiceNote" placeholder="e.g. 1-year package split across Guitar and Piano" />
                     <Input label="If the payments don't cover the full fee, balance due by" name="balanceDueBy" type="date" defaultValue={format(addDays(new Date(), 7), "yyyy-MM-dd")} />
                     <SubmitButton className="w-full" pendingText="Raising invoice…">

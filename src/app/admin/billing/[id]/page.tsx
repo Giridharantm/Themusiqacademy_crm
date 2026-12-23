@@ -5,6 +5,7 @@ import { currentUser } from "@/lib/authz";
 import { recordPayment, cancelInvoice, deleteInvoice } from "@/lib/actions/billing-actions";
 import { Card, CardBody, CardHeader, PageHeader, Badge, Input, Select, Button, EmptyState } from "@/components/ui";
 import { ConfirmSubmitButton } from "@/components/confirm-submit-button";
+import { istDateString } from "@/lib/whatsapp-notices";
 import { format } from "date-fns";
 
 const statusColors: Record<string, string> = {
@@ -150,6 +151,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               <CardBody>
                 <form action={recordPayment.bind(null, invoice.id)} className="space-y-3">
                   <Input label="Amount (Rs.)" name="amount" type="number" min="0.01" max={balance} step="0.01" defaultValue={balance} required />
+                  <Input label="Payment date" name="paidDate" type="date" required defaultValue={istDateString(new Date())} max={istDateString(new Date())} />
                   <Select label="Method" name="method" defaultValue="CASH">
                     <option value="CASH">Cash</option>
                     <option value="UPI">UPI</option>

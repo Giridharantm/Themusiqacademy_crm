@@ -6,7 +6,7 @@ import { requireRole } from "@/lib/authz";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { PLAN_INVOICE_AMOUNTS } from "@/lib/subscription";
-import { checkPayment, invoiceFromPayments, isPackagePlan, packageDescription, packageEnd, type PackagePlan } from "@/lib/invoice-payment";
+import { checkPayment, entryDate, invoiceFromPayments, isPackagePlan, packageDescription, repeatPaymentProblem, type PackagePlan } from "@/lib/invoice-payment";
 const PAYMENT_METHODS = ["CASH", "CARD", "UPI", "BANK_TRANSFER", "OTHER"] as const;
 type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
@@ -24,16 +24,17 @@ async function nextInvoiceNumber(db: Prisma.TransactionClient) {
 }
 
 // Records money received from a student, with what it is for: the instrument,
-// the package, when it starts, the discount given and how it was paid. No
-// invoice yet — that is raised afterwards, against the payment
+// the package, the discount given, when and how it was paid. No invoice yet —
+// that is raised afterwards, against the payment
 // (raiseInvoiceFromPayments).
 export async function recordStudentPayment(studentId: string, formData: FormData) {
   await requireRole("ADMIN", "FRONT_DESK");
 
   const courseId = String(formData.get("courseId") ?? "");
   const rawPlan = String(formData.get("plan") ?? "");
-  const startRaw = String(formData.get("startDate") ?? "");
-  if (!courseId || !isPackagePlan(rawPlan) || !startRaw) throw new Error("Instrument, package and start date are required");
+  if (!courseId || !isPackagePlan(rawPlan)) throw new Error("Instrument and subscription are required");
+  const paidDate = entryDate(String(formData.get("paidDate") ?? ""), new Date());
+  if (!paidDate) throw new Error("Enter a valid payment date, not in the future");
   const plan = rawPlan;
 
   const [student, course] = await Promise.all([
@@ -42,33 +43,26 @@ export async function recordStudentPayment(studentId: string, formData: FormData
   ]);
   if (!student || !course) throw new Error("Student or instrument not found");
 
-  const startDate = new Date(startRaw);
-  startDate.setHours(0, 0, 0, 0);
   const discount = Number(formData.get("discount") ?? 0) || 0;
   const amount = Number(formData.get("amount") ?? 0);
   const problem = checkPayment({ plan, discount, amount });
   if (problem) throw new Error(problem);
 
-  // One payment per package: further instalments go on its invoice, so the same
-  // package can never be invoiced twice.
-  const existing = await prisma.payment.findFirst({
-    where: { studentId, courseId, plan, startDate, OR: [{ invoiceId: null }, { invoice: { status: { not: "CANCELLED" } } }] },
-    include: { invoice: { select: { invoiceNumber: true } } },
+  // Further instalments go on the package's invoice, so the same package can
+  // never be invoiced twice.
+  const earlier = await prisma.payment.findMany({
+    where: { studentId, courseId, plan },
+    select: { paidDate: true, invoice: { select: { invoiceNumber: true, status: true } } },
   });
-  if (existing) {
-    throw new Error(
-      existing.invoice
-        ? `This package already has a payment and invoice (${existing.invoice.invoiceNumber}) — record any further payment on that invoice`
-        : "This package already has a payment recorded — raise its invoice, then record any further payment on the invoice"
-    );
-  }
+  const repeat = repeatPaymentProblem(earlier, paidDate);
+  if (repeat) throw new Error(repeat);
 
   await prisma.payment.create({
     data: {
       studentId,
       courseId,
       plan,
-      startDate,
+      paidDate,
       discount,
       amount,
       method: asMethod(String(formData.get("method") ?? "CASH")),
@@ -93,30 +87,29 @@ export async function raiseInvoiceFromPayments(studentId: string, formData: Form
   if (ids.length === 0) throw new Error("Pick at least one payment to invoice");
 
   const payments = await prisma.payment.findMany({
-    where: { id: { in: ids }, studentId, invoiceId: null, plan: { not: null }, startDate: { not: null } },
+    where: { id: { in: ids }, studentId, invoiceId: null, plan: { not: null } },
     include: { course: { select: { name: true } } },
     orderBy: { paidDate: "asc" },
   });
   if (payments.length !== ids.length) throw new Error("A selected payment is already invoiced, or isn't this student's");
 
-  const lines = payments.map((p) => ({ p, plan: p.plan as PackagePlan, start: p.startDate as Date }));
+  const lines = payments.map((p) => ({ p, plan: p.plan as PackagePlan }));
   const result = invoiceFromPayments(lines.map((l) => ({ plan: l.plan, discount: l.p.discount, amount: l.p.amount })));
   if (!result.ok) throw new Error(result.error);
 
-  const now = new Date();
-  let dueDate = now;
+  const issueDate = entryDate(String(formData.get("issueDate") ?? ""), new Date());
+  if (!issueDate) throw new Error("Enter a valid invoice date, not in the future");
+  let dueDate = issueDate;
   if (result.balance > 0) {
     const raw = String(formData.get("balanceDueBy") ?? "");
     if (!raw) throw new Error("Say when the balance is due");
     dueDate = new Date(raw);
   }
 
-  const items = lines.map(({ p, plan, start }) => ({
+  const items = lines.map(({ p, plan }) => ({
     description: packageDescription(p.course?.name ?? "Music class", plan),
     amount: PLAN_INVOICE_AMOUNTS[plan],
     plan,
-    periodStart: start,
-    periodEnd: packageEnd(start, plan),
   }));
   const invoiceNote = String(formData.get("invoiceNote") ?? "").trim() || null;
 
@@ -128,10 +121,8 @@ export async function raiseInvoiceFromPayments(studentId: string, formData: Form
           data: {
             invoiceNumber: await nextInvoiceNumber(tx),
             studentId,
-            issueDate: now,
+            issueDate,
             dueDate,
-            periodStart: new Date(Math.min(...items.map((i) => i.periodStart.getTime()))),
-            periodEnd: new Date(Math.max(...items.map((i) => i.periodEnd.getTime()))),
             discount: result.discount,
             amountWithoutGst: result.amountWithoutGst,
             cgstAmount: result.cgstAmount,
@@ -175,6 +166,8 @@ export async function recordPayment(invoiceId: string, formData: FormData) {
   const reference = String(formData.get("reference") ?? "").trim() || null;
 
   if (!(amount > 0)) throw new Error("Payment amount must be greater than zero");
+  const paidDate = entryDate(String(formData.get("paidDate") ?? ""), new Date());
+  if (!paidDate) throw new Error("Enter a valid payment date, not in the future");
 
   const existing = await prisma.invoice.findUnique({ where: { id: invoiceId }, include: { payments: true } });
   if (!existing) throw new Error("Invoice not found");
@@ -182,7 +175,7 @@ export async function recordPayment(invoiceId: string, formData: FormData) {
   const balance = existing.total - existing.payments.reduce((sum, p) => sum + p.amount, 0);
   if (amount > balance + 0.005) throw new Error("That is more than the balance due on this invoice");
 
-  await prisma.payment.create({ data: { invoiceId, studentId: existing.studentId, amount, method, note, reference } });
+  await prisma.payment.create({ data: { invoiceId, studentId: existing.studentId, amount, method, note, reference, paidDate } });
 
   const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, include: { payments: true } });
   if (invoice) {

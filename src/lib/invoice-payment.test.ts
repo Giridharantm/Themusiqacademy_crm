@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { checkPayment, invoiceFromPayments, isPackagePlan, packageDescription, packageEnd } from "./invoice-payment";
+import { checkPayment, entryDate, invoiceFromPayments, isPackagePlan, packageDescription, repeatPaymentProblem } from "./invoice-payment";
 import { PLAN_INVOICE_AMOUNTS } from "./subscription";
 
 describe("isPackagePlan", () => {
@@ -61,8 +61,39 @@ describe("package helpers", () => {
     expect(packageDescription("Guitar", "THREE_MONTHS")).toBe("Guitar - 24 classes");
     expect(packageDescription("Drums", "ONE_MONTH")).toBe("Drums - 8 classes");
   });
+});
 
-  it("ends a package after its plan's days", () => {
-    expect(packageEnd(new Date(2026, 10, 1), "THREE_MONTHS")).toEqual(new Date(2027, 2, 1)); // 120 days after 1 Nov 2026
+describe("entryDate", () => {
+  const now = new Date("2026-12-23T20:00:00Z"); // already 24 Dec in India
+
+  it("keeps the time for today in India and stores an earlier day as that date", () => {
+    expect(entryDate("2026-12-24", now)).toEqual(now);
+    expect(entryDate("2026-12-20", now)).toEqual(new Date("2026-12-20"));
+  });
+
+  it("refuses a missing, impossible or future date", () => {
+    expect(entryDate("", now)).toBeNull();
+    expect(entryDate("2026-02-30", now)).toBeNull();
+    expect(entryDate("2026-12-25", now)).toBeNull();
+  });
+});
+
+describe("repeatPaymentProblem", () => {
+  const paid = (date: string, status: string) => ({ paidDate: new Date(date), invoice: { invoiceNumber: "INV-0001", status } });
+  const day = new Date("2026-12-23");
+
+  it("allows a first payment, a renewal after a settled invoice, and a redo of a cancelled one", () => {
+    expect(repeatPaymentProblem([], day)).toBeNull();
+    expect(repeatPaymentProblem([paid("2026-08-01", "PAID")], day)).toBeNull();
+    expect(repeatPaymentProblem([paid("2026-12-23", "CANCELLED")], day)).toBeNull();
+  });
+
+  it("refuses while the earlier payment is not invoiced or its invoice has a balance", () => {
+    expect(repeatPaymentProblem([{ paidDate: new Date("2026-12-01"), invoice: null }], day)).toMatch(/Raise its invoice/);
+    expect(repeatPaymentProblem([paid("2026-12-01", "PARTIAL")], day)).toMatch(/INV-0001/);
+  });
+
+  it("refuses the same package twice on one day", () => {
+    expect(repeatPaymentProblem([paid("2026-12-23", "PAID")], day)).toMatch(/this date/);
   });
 });

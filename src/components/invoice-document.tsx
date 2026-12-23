@@ -16,17 +16,13 @@ export function InvoiceDocument({ invoice, courseNames }: { invoice: InvoiceForD
   const balance = Math.max(invoice.total - paid, 0);
   const subtotal = invoice.items.reduce((s, i) => s + i.amount, 0);
 
-  // Each line carries its own validity dates when it bills a subscription;
-  // older invoices fall back to the invoice's billing period.
-  const rows = invoice.items.map((item) => {
-    const start = item.periodStart ?? invoice.periodStart;
-    const end = item.periodEnd ?? invoice.periodEnd;
-    return { item, e: itemEnrolment(item, courseNames), periodText: start && end ? `${invoiceDate(start)} – ${invoiceDate(end)}` : null };
-  });
+  const rows = invoice.items.map((item) => ({ item, e: itemEnrolment(item, courseNames) }));
   const enrolled = rows.filter((r) => r.e.instrument || r.e.planLabel);
 
   const guardians = invoice.student.guardians.map((g) => g.user);
   const phones = Array.from(new Set([...guardians.map((g) => g.phone), invoice.student.phone].filter((p): p is string => !!p)));
+
+  const paymentDates = cancelled ? [] : Array.from(new Set(invoice.payments.map((p) => invoiceDate(p.paidDate))));
 
   const stamp = cancelled
     ? { text: "CANCELLED", color: "border-red-700 text-red-700" }
@@ -58,9 +54,13 @@ export function InvoiceDocument({ invoice, courseNames }: { invoice: InvoiceForD
           <p className="whitespace-nowrap font-display text-xl tracking-[0.1em] text-gold">TAX INVOICE</p>
           <p className="mt-1.5 text-base font-semibold">{invoice.invoiceNumber}</p>
           <p className="mt-0.5 text-[0.8rem] leading-relaxed text-page/80">
-            Date: {invoiceDate(invoice.issueDate)}
-            <br />
-            Due: {invoiceDate(invoice.dueDate)}
+            Invoice date: {invoiceDate(invoice.issueDate)}
+            {paymentDates.length > 0 && (
+              <>
+                <br />
+                Payment date: {paymentDates.join(", ")}
+              </>
+            )}
           </p>
         </div>
       </div>
@@ -91,18 +91,10 @@ export function InvoiceDocument({ invoice, courseNames }: { invoice: InvoiceForD
             <div className="flex-1 rounded-[10px] border border-gold/50 bg-panel/60 px-4 py-3.5">
               <p className="mb-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.14em] text-muted">Enrolment</p>
               <div className="space-y-3">
-                {enrolled.map(({ item, e, periodText }) => (
+                {enrolled.map(({ item, e }) => (
                   <div key={item.id}>
                     {e.instrument && <p className="text-base font-semibold">{e.instrument}</p>}
                     {(e.planLabel || e.classesLabel) && <p className="mt-0.5 text-[0.8rem] text-muted">{[e.planLabel, e.classesLabel].filter(Boolean).join(" · ")}</p>}
-                    {(e.validity || periodText) && (
-                      <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border-[1.5px] border-gold bg-white px-3 py-2 text-[0.8rem]">
-                        <span>
-                          <b className="text-brand">Valid</b> {periodText ?? `for ${e.validity}`}
-                        </span>
-                        {periodText && e.validity && <span className="whitespace-nowrap rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-gold">{e.validity}</span>}
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>
@@ -115,27 +107,20 @@ export function InvoiceDocument({ invoice, courseNames }: { invoice: InvoiceForD
             <tr className="border-b-2 border-brand text-left text-[0.7rem] uppercase tracking-[0.1em] text-brand">
               <th className="w-[44%] px-1 py-2 font-semibold">Description</th>
               <th className="px-1 py-2 font-semibold">Instrument</th>
-              <th className="px-1 py-2 font-semibold">Validity</th>
+              <th className="px-1 py-2 font-semibold">Subscription</th>
               <th className="px-1 py-2 text-right font-semibold">Amount (Rs.)</th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ item, e, periodText }) => (
+            {rows.map(({ item, e }) => (
               <tr key={item.id} className="border-b border-line align-top">
                 <td className="px-1 py-3">
                   <p className="font-semibold">{item.description}</p>
-                  {(e.planLabel || e.classesLabel) && <p className="mt-0.5 text-xs text-muted">{[e.planLabel, e.classesLabel].filter(Boolean).join(" · ")}</p>}
+                  {e.classesLabel && <p className="mt-0.5 text-xs text-muted">{e.classesLabel}</p>}
                 </td>
                 <td className="px-1 py-3">{e.instrument ?? "–"}</td>
                 <td className="px-1 py-3">
-                  {e.validity ? (
-                    <>
-                      {periodText ?? `${e.validity} from start`}
-                      {periodText && <p className="mt-0.5 text-xs text-muted">{e.validity}</p>}
-                    </>
-                  ) : (
-                    periodText ?? "–"
-                  )}
+                  {e.planLabel ?? "–"}
                 </td>
                 <td className="px-1 py-3 text-right">{money(item.amount)}</td>
               </tr>
@@ -183,7 +168,7 @@ export function InvoiceDocument({ invoice, courseNames }: { invoice: InvoiceForD
                   </div>
                 ))}
                 <div className="flex justify-between py-1 font-semibold">
-                  <span>Balance due</span>
+                  <span>{balance > 0 ? `Balance due by ${invoiceDate(invoice.dueDate)}` : "Balance due"}</span>
                   <span>Rs. {money(balance)}</span>
                 </div>
               </>

@@ -1,5 +1,6 @@
 import { splitGst } from "@/lib/billing";
-import { PLAN_CLASSES, PLAN_DAYS, PLAN_INVOICE_AMOUNTS, addDays, type SubscriptionPlan } from "@/lib/subscription";
+import { PLAN_CLASSES, PLAN_INVOICE_AMOUNTS, type SubscriptionPlan } from "@/lib/subscription";
+import { istDateString } from "@/lib/whatsapp-notices";
 
 export type PackagePlan = Exclude<SubscriptionPlan, "CUSTOM">;
 
@@ -10,7 +11,7 @@ export function isPackagePlan(value: string): value is PackagePlan {
 }
 
 // Money is received first and invoiced afterwards: a payment says what it is
-// for (instrument, package, start date, discount given), and an invoice is
+// for (instrument, package, discount given) and when it was paid, and an invoice is
 // then raised against one or more of a student's payments.
 
 // Why this payment can't be saved, or null when it can: the package's list
@@ -63,7 +64,30 @@ export function packageDescription(courseName: string, plan: PackagePlan): strin
   return `${courseName} - ${PLAN_CLASSES[plan]} classes`;
 }
 
-// When a package starting on this date runs out (same rule as a subscription).
-export function packageEnd(startDate: Date, plan: PackagePlan): Date {
-  return addDays(startDate, PLAN_DAYS[plan]);
+// A payment or invoice date typed into a form ("YYYY-MM-DD"). Today (in India)
+// keeps the current time, so entries made on the same day stay in order; an
+// earlier day is stored as that date. A missing, invalid or future date is null.
+export function entryDate(raw: string, now: Date): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const today = istDateString(now);
+  if (raw === today) return now;
+  const date = new Date(raw);
+  if (isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw || raw > today) return null;
+  return date;
+}
+
+export type EarlierPayment = { paidDate: Date; invoice: { invoiceNumber: string; status: string } | null };
+
+// Why another payment for the same student, instrument and package can't be
+// recorded, or null when it can. The same package must never be invoiced twice,
+// so an earlier payment has to be invoiced and settled first (instalments go on
+// its invoice), and the same package paid again on the same day is a double entry.
+export function repeatPaymentProblem(earlier: EarlierPayment[], paidDate: Date): string | null {
+  for (const p of earlier) {
+    if (!p.invoice) return "This package already has a payment that isn't invoiced yet. Raise its invoice first, then record any further payment on the invoice";
+    if (p.invoice.status === "CANCELLED") continue;
+    if (p.invoice.status !== "PAID") return `This package still has a balance due on ${p.invoice.invoiceNumber}. Record the payment on that invoice`;
+    if (istDateString(p.paidDate) === istDateString(paidDate)) return `This package already has a payment on this date, on ${p.invoice.invoiceNumber}`;
+  }
+  return null;
 }
